@@ -1,6 +1,0 @@
-env/.env.*
-!env/.env.*.example
-!env/.env.prod
-appPackage/build/
-appPackage/.generated/
-appPackage/skills/

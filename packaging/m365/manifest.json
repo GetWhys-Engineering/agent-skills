@@ -10,17 +10,17 @@
     "termsOfUseUrl": "https://www.getwhys.io/terms-and-conditions"
   },
   "name": {
-    "short": "GetWhys MCP",
-    "full": "GetWhys MCP"
+    "short": "GetWhys",
+    "full": "GetWhys"
   },
   "description": {
-    "short": "Ground your work in trusted buyer research and organizational insights.",
-    "full": "Connect GetWhys MCP to proprietary B2B buyer interviews and your organization's personas, brand voice, messaging frameworks, and uploaded documents. Research markets, understand audiences, and improve content using real buyer evidence. An active GetWhys account and access to a GetWhys organization are required. Sign up: https://app.getwhys.io/auth/register. Get started: https://docs.getwhys.io/mcp. Contact us: https://www.getwhys.io/get-demo. Help: https://docs.getwhys.io."
+    "short": "Research buyers and score content with GetWhys evidence in Microsoft Copilot.",
+    "full": "GetWhys brings buyer intelligence into Microsoft Copilot. It's built for marketing, product marketing, content, and sales enablement teams who want their research and content grounded in what B2B buyers actually say, using GetWhys' proprietary buyer interviews and their organization's own research.\n\n**What's included**\n\n- **An agent:** a ready-made GetWhys agent for go-to-market work. Open GetWhys from your agents, sign in to GetWhys, and start from its conversation starters. It checks GetWhys before it makes claims about buyers and cites the evidence it used.\n- **A connector:** adds the GetWhys tools to Copilot Chat and Copilot Cowork, so Copilot can use GetWhys next to your other sources in everyday conversations and tasks. Connect it under Settings > Sources.\n- **A skill:** guides Copilot to ground go-to-market work in GetWhys evidence.\n\n**What you can do**\n\n- **Research buyers and markets:** pain points, decision criteria, KPIs, vendor sentiment, pricing, buying processes, and win/loss drivers, with answers that cite the supporting GetWhys evidence.\n- **Apply your personas and messaging:** use the personas, brand voice, and messaging frameworks configured in your GetWhys organization.\n- **Search your documents:** find evidence in the research your organization has uploaded to GetWhys.\n- **Evaluate drafts:** score content against a target persona and get dimensional scores with specific improvements.\n\n**The problem it solves**\n\nGo-to-market teams publish more content than ever, but much of it rests on assumptions about buyers rather than on what buyers actually say. GetWhys brings real buyer evidence into Copilot while the work is being done.\n\n**Try asking**\n\n\"What pain points and decision criteria do buyers mention for this market? Cite the supporting GetWhys evidence.\"\n\n**Requirements and limitations**\n\nIn order to use this app, you must have an active GetWhys account and access to a GetWhys organization. [Sign up](https://app.getwhys.io/auth/register) or [contact us](https://www.getwhys.io/get-demo) for access. Users sign in to GetWhys from Copilot the first time they use the agent or the connector, and answers draw on the GetWhys organization their account can access. The app adds an agent, a connector, and a skill to Copilot. It has no bot, tab, or message extension.\n\n[Get started](https://docs.getwhys.io/mcp) | [Help](https://docs.getwhys.io) | [support@getwhys.io](mailto:support@getwhys.io)"
   },
   "agentConnectors": [
     {
       "id": "getwhys-mcp",
-      "displayName": "GetWhys Buyer Intelligence",
+      "displayName": "GetWhys",
       "description": "Search proprietary B2B buyer interviews and your organization's research, personas, brand voice, messaging frameworks, and documents. Use the results to understand markets and audiences, ground claims in buyer evidence, and improve customer-facing content.",
       "toolSource": {
         "remoteMcpServer": {
@@ -33,6 +33,14 @@
       }
     }
   ],
+  "copilotAgents": {
+    "declarativeAgents": [
+      {
+        "id": "getwhysBuyerIntelligence",
+        "file": "declarativeAgent.json"
+      }
+    ]
+  },
   "icons": {
     "outline": "Outline.png",
     "color": "Color.png"

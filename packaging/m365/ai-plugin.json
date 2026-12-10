@@ -20,7 +20,7 @@
       ],
       "auth": {
         "type": "OAuthPluginVault",
-        "reference_id": "${{GETWHYS_DCR_AUTH_ID}}"
+        "reference_id": "MDM0Nzk0OWYtNmI1OC00NDQ2LTkwM2QtMDI2YmMwMzIxNmJhIyM5NWVhMzA5Ny1lYjBkLTQ2YTUtYmYxZS03MDdlN2IxMmZlZDc="
       }
     }
   ]

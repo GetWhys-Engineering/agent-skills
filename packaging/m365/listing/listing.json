@@ -1,7 +1,28 @@
 {
   "summary": "Ground Microsoft Copilot drafts in real buyer intelligence: cited research, personas, and messaging.",
   "description": "description.html",
-  "screenshots": [],
+  "screenshots": [
+    {
+      "file": "screenshots/1-agent.png",
+      "caption": "The GetWhys agent in Microsoft Copilot: research, personas and scoring"
+    },
+    {
+      "file": "screenshots/2-sign-in.png",
+      "caption": "Sign in to GetWhys once, right inside Microsoft Copilot"
+    },
+    {
+      "file": "screenshots/3-research.png",
+      "caption": "Answers cite real buyer interviews (†) and list their GetWhys sources"
+    },
+    {
+      "file": "screenshots/4-criteria.png",
+      "caption": "See the decision criteria real buyers use, with cited interview evidence"
+    },
+    {
+      "file": "screenshots/5-plugin.png",
+      "caption": "Connect GetWhys in Copilot Chat and Cowork, with a built-in GetWhys skill"
+    }
+  ],
   "videoUrl": "https://vimeo.com/1209920455",
   "eulaUrl": "https://www.getwhys.io/terms-and-conditions",
   "privacyUrl": "https://www.getwhys.io/privacy-policy",

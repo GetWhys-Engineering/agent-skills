@@ -1,6 +1,6 @@
 # Microsoft 365 Marketplace listing
 
-The store listing for the **GetWhys MCP** app
+The store listing for the **GetWhys** app (named "GetWhys MCP" until 1.7.4)
 ([WA200012755](https://marketplace.microsoft.com/en-us/product/wa200012755)).
 None of these files goes into `getwhys-m365.zip`. They exist so the listing is
 reviewed in a pull request and checked on every build like the app's manifest is.
@@ -8,6 +8,7 @@ Partner Center has no upload for them, so someone copies each field in by hand.
 
 | File | Partner Center field |
 |---|---|
+| `../manifest.json` `name.short` | Marketplace listings → English → **Name** (reserve it first under **Manage product names**) |
 | `listing.json` `summary` | Marketplace listings → English → **Summary** |
 | `description.html` | Marketplace listings → English → **Description** (simple HTML) |
 | `listing.json` `screenshots` | Marketplace listings → English → **Screenshots**, in order, each with its caption |
@@ -30,8 +31,16 @@ after it's replaced. Commit only screenshots made for publication:
 - Show no conversation, run, workflow or content IDs.
 
 Put them in `screenshots/` and list each one, with its caption, in
-`listing.json`. While the list is empty, the live screenshots stay in Partner
-Center and this folder doesn't track them.
+`listing.json`. Partner Center shows them in that order, and each caption goes
+in the image's **Add image alt text** field as well as in the image itself.
+
+The five in `screenshots/` were taken on 2026-12-10 in a test copy of the
+1.7.4 package, with the user's name and avatar hidden. Shots 1-4 show the
+agent; shot 5 shows Copilot's Plugins page with the connector and the skill.
+None shows organization data: the research answers draw only on GetWhys's
+interview corpus (their GetWhys Sources line names no organization
+documents), and there are no persona or scoring shots, which would need a
+demo organization.
 
 ## Checks
 
@@ -48,14 +57,20 @@ fails the build if the listing breaks one of these rules:
   Partner Center won't take an email address.
 - The video link is on YouTube or Vimeo.
 - In the order a reader sees them (summary, description, captions), the first
-  mention of Copilot reads "Microsoft Copilot" or "Microsoft 365 Copilot". The
-  first mention of Teams reads "Microsoft Teams". Later mentions can be short.
-  Microsoft is never abbreviated "MS" or "MSFT". The manifest's names and
-  descriptions get the same check.
+  mention of Copilot reads "Microsoft Copilot", and so does the first mention
+  in the description on its own, never "Microsoft 365 Copilot". The first mention
+  of Teams reads "Microsoft Teams". Later mentions can be short. Microsoft is
+  never abbreviated "MS" or "MSFT". The manifest's names and descriptions, and
+  the agent's name, description and conversation starters, get the same check.
+- The description links to sign-up, get-started, contact and help pages: it
+  has an `<a href>` link whose text includes each of "sign up", "get started",
+  "contact" and "help". The manifest's long description needs the same four as
+  Markdown links. Certification asks for both.
 
 Microsoft also checks rules that a script can't:
 
-- Screenshots show the app working inside Microsoft 365 Copilot.
+- Screenshots show the app working inside Microsoft Copilot. Since 1.7.4 they
+  show the app's GetWhys agent.
 - Captions are part of each image, not only in the caption field.
 - There is as little Teams UI around the app as possible.
 

@@ -2,32 +2,45 @@
 #
 # package-m365-app.sh — build the Microsoft 365 Marketplace app package.
 #
-# Produces dist/getwhys-m365.zip: the "GetWhys MCP" app on Microsoft
+# Produces dist/getwhys-m365.zip: the "GetWhys" app (formerly "GetWhys MCP") on Microsoft
 # Marketplace (WA200012755). Customers install it from the store; we upload
-# this zip to Partner Center after each release. Contents, at the zip root:
+# this zip to Partner Center after each release. It holds three things that
+# reach the GetWhys MCP server: a connector, a declarative agent, and the
+# skills. Since 1.7.4 the app, its agent and its connector are all named
+# "GetWhys". Contents, at the zip root:
 #   manifest.json          — packaging/m365/manifest.json with the version set
 #                            and one agentSkills entry per skills/<name>/ dir
+#   declarativeAgent.json  — the agent (packaging/m365/), named by the
+#                            manifest's copilotAgents
+#   ai-plugin.json         — the agent's MCP action and its sign-in
 #   Color.png, Outline.png — the listing's icons
-#   skills/<name>/         — the same skill folders, copied verbatim
+#   skills/<name>/         — the same skill folders, copied verbatim; the agent
+#                            uses skills/validate-gtm-output too
 #
 # The manifest keeps the live app's id and its agentConnectors entry, which
 # names the public GetWhys MCP endpoint and a connection Microsoft stores, by
-# ID only. scripts/artifact-json.py fails the build if credentials appear.
+# ID only. The agent's action names the same endpoint and its own sign-in
+# configuration, also by ID only. scripts/artifact-json.py fails the build if
+# credentials appear.
 #
 # Checks, each of which fails the build:
-#   - the manifest's MCP connection carries no credentials (artifact-json.py)
+#   - the MCP connections carry no credentials, and the agent's sign-in is not
+#     the connector's (artifact-json.py)
 #   - the manifest names a public schema, not devPreview, and has no
 #     developer.contactInfo; certification rejects both (artifact-json.py)
-#   - the manifest's developer.name is the Partner Center publisher name, and
-#     its store text names Microsoft products as certification requires
+#   - the manifest's developer.name is the Partner Center publisher name, its
+#     store text names Microsoft products as certification requires, and its
+#     long description links to sign-up, get-started, contact and help pages
 #     (artifact-json.py)
 #   - the Partner Center listing in packaging/m365/listing/ (not part of the
 #     zip) follows Partner Center's and certification's rules; see its README
 #     (artifact-json.py verify-m365-listing)
-#   - manifest.json validates against the schema its $schema names, which is
-#     Microsoft's (check-jsonschema, run through uvx or pipx; needs network).
-#     CI must run it; a local run without uvx or pipx skips it with a warning.
-#   - the zip follows Microsoft's agentSkills package rules (artifact-json.py)
+#   - manifest.json, declarativeAgent.json and ai-plugin.json validate against
+#     the schemas their $schema names, which are Microsoft's (check-jsonschema,
+#     run through uvx or pipx; needs network). CI must run it; a local run
+#     without uvx or pipx skips it with a warning.
+#   - the zip follows Microsoft's package rules for app and agent skills, and
+#     its skill files match skills/ byte for byte (artifact-json.py)
 #
 # VERSION (a vX.Y.Z tag) sets the app version to (X+1).Y.Z: Microsoft requires
 # every upload to be higher than the last, and the app was published at 1.0.3
@@ -77,32 +90,35 @@ for name in $SKILL_NAMES; do
 done
 
 # --- render manifest.json (check credentials, set version, add agentSkills) ---
+# This also writes declarativeAgent.json and ai-plugin.json beside it.
 APP_VERSION="$(python3 "$ARTIFACT_JSON" render-m365-manifest -- \
   "$M365_DIR/manifest.json" "$STAGE_DIR/manifest.json" \
   "$VERSION" "$SKILL_NAMES")"
 
-# --- check manifest.json against the schema it declares (Microsoft's) ---
-SCHEMA_URL="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["$schema"])' \
-  "$STAGE_DIR/manifest.json")"
-if command -v uvx >/dev/null 2>&1; then
-  uvx --quiet --from "$CHECK_JSONSCHEMA" check-jsonschema \
-    --schemafile "$SCHEMA_URL" "$STAGE_DIR/manifest.json"
-elif command -v pipx >/dev/null 2>&1; then
-  pipx run --spec "$CHECK_JSONSCHEMA" check-jsonschema \
-    --schemafile "$SCHEMA_URL" "$STAGE_DIR/manifest.json"
-elif [ -n "${CI:-}" ]; then
-  echo "FAIL: CI needs uvx or pipx to check manifest.json against $SCHEMA_URL" >&2
-  exit 1
-else
-  echo "WARNING: skipped the manifest schema check; install uv or pipx to run it." >&2
-fi
+# --- check each JSON file against the schema it declares (Microsoft's) ---
+for document in manifest.json declarativeAgent.json ai-plugin.json; do
+  SCHEMA_URL="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["$schema"])' \
+    "$STAGE_DIR/$document")"
+  if command -v uvx >/dev/null 2>&1; then
+    uvx --quiet --from "$CHECK_JSONSCHEMA" check-jsonschema \
+      --schemafile "$SCHEMA_URL" "$STAGE_DIR/$document"
+  elif command -v pipx >/dev/null 2>&1; then
+    pipx run --spec "$CHECK_JSONSCHEMA" check-jsonschema \
+      --schemafile "$SCHEMA_URL" "$STAGE_DIR/$document"
+  elif [ -n "${CI:-}" ]; then
+    echo "FAIL: CI needs uvx or pipx to check $document against $SCHEMA_URL" >&2
+    exit 1
+  else
+    echo "WARNING: skipped the schema check of $document; install uv or pipx to run it." >&2
+  fi
+done
 
 # --- zip (flat: manifest + icons + skills/ at the root; no hidden files) ---
 (cd "$STAGE_DIR" && zip -r -X -q "$OUT_ZIP" . \
   -x '*.DS_Store' -x '*__MACOSX*' -x '.*' -x '*/.*')
 rm -rf "$STAGE_DIR"
 
-# --- check the zip against Microsoft's agentSkills package rules ---
+# --- check the zip against Microsoft's package rules for app and agent skills ---
 python3 "$ARTIFACT_JSON" verify-m365-package "$OUT_ZIP"
 
 echo "Built dist/getwhys-m365.zip (app version $APP_VERSION from $VERSION, $SKILL_TOTAL skill(s))."
