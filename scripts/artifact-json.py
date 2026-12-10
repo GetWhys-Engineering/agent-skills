@@ -38,15 +38,13 @@ PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 M365_MCP_URL = "https://api.getwhys.io/mcp/org"
 M365_SERVER_KEYS = {"mcpServerUrl", "authorization", "mcpToolDescription"}
 M365_AUTH_KEYS = {"type", "referenceId"}
-M365_MARKETPLACE_MANIFEST = Path(__file__).resolve().parent.parent / "packaging/m365/manifest.json"
 
-# Store rules for every Microsoft 365 app we submit to Partner Center: the
-# Marketplace app here and the declarative agent below
+# Store rules for the Microsoft 365 app we submit to Partner Center
 # (check_m365_store_manifest).
 #
 # Certification refuses a devPreview manifest once the connector uses
-# DynamicClientRegistration, and asks for developer.contactInfo to be removed
-# (policy 1140.4.1.1, 1.7.1 report, 2026-11-18). The manifest must name a public
+# DynamicClientRegistration, and refuses developer.contactInfo (policy
+# 1140.4.1.1). The manifest must name a public
 # schema, which the build then validates it against. Microsoft serves the same
 # schema with and without /en-us/ in the path.
 M365_PUBLIC_SCHEMA = re.compile(
@@ -58,13 +56,20 @@ M365_PUBLIC_SCHEMA = re.compile(
 M365_PUBLISHER_NAME = "Get Whys Inc"
 # Store text names Microsoft products in full the first time, and may shorten
 # them after: "write the first reference in the app listing as Microsoft
-# Teams" (guidelines, App descriptions, Must fix). Microsoft's reviewers apply
-# the same rule to Copilot, and Microsoft is never "MS" or "MSFT".
+# Teams" (guidelines, App descriptions, Must fix). Certification applies the
+# same rule to Copilot, whose first mention must read "Microsoft Copilot", not
+# "Microsoft 365 Copilot". Microsoft is never "MS" or "MSFT".
 M365_FIRST_MENTIONS = {
-    "Copilot": re.compile(r"Microsoft\s+(?:365\s+)?Copilot$"),
+    "Copilot": re.compile(r"Microsoft\s+Copilot$"),
     "Teams": re.compile(r"Microsoft\s+Teams$"),
 }
 M365_ABBREVIATION = re.compile(r"\b(?:MS|MSFT)\b")
+# Certification (policy 1140.4.1.3) asks for sign-up, get-started, contact and
+# help links in both the manifest's long description (as Markdown links) and
+# the Partner Center description (as HTML links).
+M365_REQUIRED_LINKS = ("sign up", "get started", "contact", "help")
+MARKDOWN_LINK = re.compile(r"\[([^\]]+)\]\(((?:https://|mailto:)[^)\s]+)\)")
+HTML_LINK = re.compile(r"<a\s+href=\"((?:https://|mailto:)[^\"]+)\"[^>]*>(.*?)</a>", re.S)
 
 # The Partner Center listing kept in packaging/m365/listing/. Limits are
 # Partner Center's (its field lengths, read 2026-11-19) and the guidelines'
@@ -79,35 +84,24 @@ M365_VIDEO_URL = re.compile(r"https://(?:www\.)?(?:youtube\.com|youtu\.be|vimeo\
 # committed screenshot stays public in git history, so it ships without them.
 PNG_METADATA_CHUNKS = {b"tEXt", b"iTXt", b"zTXt", b"eXIf"}
 
-# The installable Microsoft 365 declarative-agent package is intentionally
-# separate from the existing agentConnectors Marketplace package above.
-M365_AGENT_ROOT_FILES = {
-    "manifest.json",
-    "declarativeAgent.json",
-    "ai-plugin.json",
-    "Color.png",
-    "Outline.png",
-}
+# The app also carries a declarative agent, named GetWhys like the app:
+# manifest.json → declarativeAgent.json → ai-plugin.json (an MCP action). It
+# was built as a separate app, "GetWhys Buyer Intelligence", until 1.7.4. The agent
+# has its own sign-in configuration, made by Agents Toolkit's dcr/register for
+# any app and any tenant, separate from the connector's.
+M365_AGENT_FILES = ("declarativeAgent.json", "ai-plugin.json")
+M365_AGENT_REF = {"id": "getwhysBuyerIntelligence", "file": "declarativeAgent.json"}
 M365_AGENT_SKILL_NAME = "validate-gtm-output"
 M365_AGENT_SKILL_FOLDER = f"skills/{M365_AGENT_SKILL_NAME}"
 M365_AGENT_MAX_SKILL_FILES = 350
 M365_AGENT_MAX_SKILL_DIRECTORY_DEPTH = 3
 M365_AGENT_MAX_PACKAGE_BYTES = 10 * 1024 * 1024
-M365_AGENT_APP_SCHEMA = (
-    "https://developer.microsoft.com/json-schemas/teams/v1.30/MicrosoftTeams.schema.json"
-)
 M365_AGENT_DA_SCHEMA = (
     "https://developer.microsoft.com/json-schemas/copilot/declarative-agent/v1.9/schema.json"
 )
 M365_AGENT_PLUGIN_SCHEMA = (
     "https://developer.microsoft.com/json-schemas/copilot/plugin/v2.4/schema.json"
 )
-M365_AGENT_PLACEHOLDERS = {
-    "${{TEAMS_APP_ID}}": "app_id",
-    "${{GETWHYS_DCR_AUTH_ID}}": "auth_id",
-    "${{APP_VERSION}}": "version",
-    "${{APP_NAME_SUFFIX}}": "app_name_suffix",
-}
 
 # Microsoft's package rules for agentSkills, from "Build plugins for Copilot
 # Cowork" (learn.microsoft.com/microsoft-365/copilot/cowork/cowork-plugin-development).
@@ -344,8 +338,26 @@ def m365_name_problems(label, texts):
     return problems
 
 
-def m365_manifest_texts(manifest):
-    """The manifest text a store customer reads, in display order."""
+def m365_link_problems(label, links):
+    """Certification asks for these links in each long description.
+
+    links holds the description's (text, url) pairs.
+    """
+    texts = [
+        re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", text))).strip().lower()
+        for text, _ in links
+    ]
+    missing = [name for name in M365_REQUIRED_LINKS if not any(name in text for text in texts)]
+    if not missing:
+        return []
+    return [
+        f"{label}: add a link whose text includes {', '.join(repr(name) for name in missing)}; "
+        "Microsoft certification asks for sign-up, get-started, contact and help links"
+    ]
+
+
+def m365_app_texts(manifest, agent):
+    """The store text a customer reads, in display order: the manifest, then the agent."""
     texts = [
         (manifest.get("name") or {}).get("short", ""),
         (manifest.get("name") or {}).get("full", ""),
@@ -354,11 +366,14 @@ def m365_manifest_texts(manifest):
     ]
     for connector in manifest.get("agentConnectors") or []:
         texts += [connector.get("displayName", ""), connector.get("description", "")]
+    texts += [agent.get("name", ""), agent.get("description", "")]
+    for starter in agent.get("conversation_starters") or []:
+        texts += [starter.get("title", ""), starter.get("text", "")]
     return texts
 
 
 def check_m365_store_manifest(manifest, label, texts):
-    """Fail on what certification rejects in any app we submit to Partner Center.
+    """Fail on what certification rejects in the app we submit to Partner Center.
 
     texts is the store text a customer reads, in display order.
     """
@@ -377,61 +392,157 @@ def check_m365_store_manifest(manifest, label, texts):
             f"{label}: developer.name must be {M365_PUBLISHER_NAME!r}, the Partner Center "
             f"publisher name; Microsoft certification requires the two to match"
         )
-    problems = m365_name_problems(label, texts)
+    # Certification checks the long description's own first mention too, so
+    # it gets the name check on its own as well.
+    full = (manifest.get("description") or {}).get("full", "")
+    problems = (
+        m365_name_problems(label, texts)
+        + m365_name_problems(f"{label} description.full", [full])
+        + m365_link_problems(f"{label} description.full", MARKDOWN_LINK.findall(full))
+    )
     if problems:
         fail("\n  ".join(problems))
 
 
-def m365_marketplace_reference_ids():
-    """The connection references the Marketplace app's manifest names."""
-    return {
-        ((connector.get("toolSource") or {}).get("remoteMcpServer") or {})
-        .get("authorization", {})
-        .get("referenceId")
-        for connector in read_json(M365_MARKETPLACE_MANIFEST).get("agentConnectors") or []
-    } - {None}
+def check_m365_connectors(manifest, label):
+    """Fail unless the connector names only the public endpoint and a stored connection.
 
-
-def check_m365_manifest(manifest, path):
-    """Fail unless the source manifest is safe to publish and to build from."""
-    if not manifest.get("id"):
-        fail(f"{path} has no 'id'; it must keep the live app's id")
-    if "agentSkills" in manifest:
-        fail(f"{path} must not list agentSkills; the build adds one per skills/<name>/")
-    check_m365_store_manifest(manifest, path, m365_manifest_texts(manifest))
-
+    Returns the connection references it names.
+    """
     connectors = manifest.get("agentConnectors") or []
     if not connectors:
-        fail(f"{path} has no agentConnectors entry for the GetWhys MCP server")
+        fail(f"{label} has no agentConnectors entry for the GetWhys MCP server")
+    references = set()
     for connector in connectors:
         server = (connector.get("toolSource") or {}).get("remoteMcpServer")
         if not server:
-            fail(f"{path}: connector {connector.get('id')!r} is not a remoteMcpServer")
+            fail(f"{label}: connector {connector.get('id')!r} is not a remoteMcpServer")
         if server.get("mcpServerUrl") != M365_MCP_URL:
-            fail(f"{path}: connector {connector.get('id')!r} must use {M365_MCP_URL}")
+            fail(f"{label}: connector {connector.get('id')!r} must use {M365_MCP_URL}")
         extra = set(server) - M365_SERVER_KEYS
         if extra:
-            fail(f"{path}: unexpected remoteMcpServer keys {sorted(extra)}")
-        extra = set(server.get("authorization") or {}) - M365_AUTH_KEYS
+            fail(f"{label}: unexpected remoteMcpServer keys {sorted(extra)}")
+        authorization = server.get("authorization") or {}
+        extra = set(authorization) - M365_AUTH_KEYS
         if extra:
             fail(
-                f"{path}: authorization may hold only type and referenceId, "
+                f"{label}: authorization may hold only type and referenceId, "
                 f"found {sorted(extra)}; credentials never go in this repo"
             )
+        if authorization.get("referenceId"):
+            references.add(authorization["referenceId"])
+    return references
+
+
+def check_m365_agent(agent, plugin, label, connector_references):
+    """Fail unless the agent's wiring and its MCP action's sign-in are safe."""
+    if agent.get("$schema") != M365_AGENT_DA_SCHEMA or agent.get("version") != "v1.9":
+        fail(f"{label}: declarativeAgent.json must use schema v1.9")
+    if agent.get("id") != M365_AGENT_REF["id"]:
+        fail(f"{label}: declarativeAgent.json id must be {M365_AGENT_REF['id']!r}")
+    if agent.get("actions") != [{"id": "getwhysMcpAction", "file": "ai-plugin.json"}]:
+        fail(f"{label}: declarativeAgent.json must reference ai-plugin.json exactly once")
+    if any(
+        str(skill.get("folder", "")).startswith("./")
+        for skill in agent.get("agent_skills") or []
+        if isinstance(skill, dict)
+    ):
+        fail(
+            f"{label}: declarativeAgent.json skill folders must not start with './'; "
+            "Microsoft's package validation can't resolve SKILL.md through it"
+        )
+    if agent.get("agent_skills") != [{"folder": M365_AGENT_SKILL_FOLDER}]:
+        fail(
+            f"{label}: declarativeAgent.json must reference the bundled "
+            f"{M365_AGENT_SKILL_NAME} skill exactly once, as "
+            f"{{\"folder\": \"{M365_AGENT_SKILL_FOLDER}\"}}"
+        )
+    if not agent.get("instructions"):
+        fail(f"{label}: declarativeAgent.json has no instructions")
+
+    if plugin.get("$schema") != M365_AGENT_PLUGIN_SCHEMA:
+        fail(f"{label}: ai-plugin.json must use plugin schema v2.4")
+    if plugin.get("schema_version") != "v2.4":
+        fail(f"{label}: ai-plugin.json schema_version must be v2.4")
+    if plugin.get("functions") != []:
+        fail(f"{label}: ai-plugin.json functions must stay empty for dynamic discovery")
+    runtimes = plugin.get("runtimes") or []
+    if len(runtimes) != 1:
+        fail(f"{label}: ai-plugin.json must declare exactly one runtime")
+    runtime = runtimes[0]
+    if runtime.get("type") != "RemoteMCPServer":
+        fail(f"{label}: ai-plugin.json runtime must be RemoteMCPServer")
+    spec = runtime.get("spec") or {}
+    if spec.get("url") != M365_MCP_URL:
+        fail(f"{label}: ai-plugin.json must use {M365_MCP_URL}")
+    if "mcp_tool_description" in spec:
+        fail(f"{label}: omit mcp_tool_description to keep dynamic tool discovery")
+    if runtime.get("run_for_functions") != ["*"]:
+        fail(f"{label}: RemoteMCPServer must dispatch all discovered tools with ['*']")
+    auth = runtime.get("auth") or {}
+    for value, allowed, where in (
+        (runtime, {"type", "spec", "run_for_functions", "auth"}, "runtime"),
+        (spec, {"url"}, "spec"),
+        (auth, {"type", "reference_id"}, "auth"),
+    ):
+        extra = set(value) - allowed
+        if extra:
+            fail(f"{label}: unexpected {where} keys {sorted(extra)}")
+    if auth.get("type") != "OAuthPluginVault":
+        fail(f"{label}: the agent's MCP action must sign in with OAuthPluginVault")
+    reference_id = auth.get("reference_id", "")
+    if not reference_id or reference_id in connector_references:
+        fail(
+            f"{label}: ai-plugin.json reference_id must be the agent's own DCR "
+            "auth-configuration ID from dcr/register, never the connector's referenceId"
+        )
+
+
+def check_m365_app(manifest, agent, plugin, label):
+    """Fail unless the app is safe to publish and to build from.
+
+    manifest is the app manifest without the agentSkills the build adds; agent
+    and plugin are its declarativeAgent.json and ai-plugin.json.
+    """
+    if not manifest.get("id"):
+        fail(f"{label} has no 'id'; it must keep the live app's id")
+    if "agentSkills" in manifest:
+        fail(f"{label} must not list agentSkills; the build adds one per skills/<name>/")
+    check_m365_store_manifest(manifest, label, m365_app_texts(manifest, agent))
+    references = check_m365_connectors(manifest, label)
+    if (manifest.get("copilotAgents") or {}) != {"declarativeAgents": [M365_AGENT_REF]}:
+        fail(
+            f"{label} must declare one agent under copilotAgents.declarativeAgents: "
+            f"{M365_AGENT_REF}"
+        )
+    check_m365_agent(agent, plugin, label, references)
+
+    serialized = json.dumps([manifest, agent, plugin])
+    if "${{" in serialized:
+        fail(f"{label}: unresolved ${{{{...}}}} placeholder")
+    serialized = serialized.lower()
+    forbidden = ("client_secret", "access_token", "refresh_token", "authorization_code")
+    found = [name for name in forbidden if name in serialized]
+    if found:
+        fail(f"{label}: manifests contain credential-bearing fields {found}")
+
+
+def read_m365_app(manifest_path):
+    """The source manifest and the agent files beside it."""
+    folder = Path(manifest_path).parent
+    return (read_json(manifest_path), *(read_json(folder / name) for name in M365_AGENT_FILES))
 
 
 def validate_m365_manifest(args):
-    check_m365_manifest(read_json(args.manifest), args.manifest)
+    check_m365_app(*read_m365_app(args.manifest), args.manifest)
 
 
 def m365_version(tag_version):
     """Map release tag vX.Y.Z to Microsoft app version (X+1).Y.Z.
 
-    Both Microsoft 365 packages, the Marketplace app and the Copilot agent, use
-    this mapping, so one tag ships them at the same version. Microsoft requires
-    every upload to be higher than the last and rejects a version that starts
-    with 0, and the Marketplace app was published at 1.0.3 before this repo
-    built it.
+    Microsoft requires every upload to be higher than the last and rejects a
+    version that starts with 0, and the Marketplace app was published at 1.0.3
+    before this repo built it.
     """
     match = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)", tag_version)
     if not match:
@@ -441,15 +552,43 @@ def m365_version(tag_version):
 
 
 def render_m365_manifest(args):
-    manifest = read_json(args.source)
-    check_m365_manifest(manifest, args.source)
+    manifest, agent, plugin = read_m365_app(args.source)
+    check_m365_app(manifest, agent, plugin, args.source)
     names = args.skill_names.split()
     if len(names) > M365_MAX_SKILLS:
         fail(f"{len(names)} skills exceed Microsoft's limit of {M365_MAX_SKILLS}")
     manifest["version"] = m365_version(args.version)
     manifest["agentSkills"] = [{"folder": f"./skills/{name}"} for name in names]
-    write_json(args.output, manifest)
+    output = Path(args.output)
+    write_json(output, manifest)
+    for name, value in zip(M365_AGENT_FILES, (agent, plugin)):
+        write_json(output.parent / name, value)
     print(manifest["version"])
+
+
+def check_canonical_skills(archive):
+    """Fail unless the package's skills/ files are exactly the repository's."""
+    skills_root = Path(__file__).resolve().parent.parent / "skills"
+    packaged = {
+        info.filename
+        for info in archive.infolist()
+        if not info.is_dir() and info.filename.startswith("skills/")
+    }
+    expected = {
+        f"skills/{path.relative_to(skills_root).as_posix()}"
+        for name in {member.split("/")[1] for member in packaged}
+        for path in (skills_root / name).rglob("*")
+        if path.is_file()
+        and not any(part.startswith(".") for part in path.relative_to(skills_root).parts)
+    }
+    if packaged != expected:
+        fail(
+            "packaged skills differ from skills/: "
+            f"missing={sorted(expected - packaged)}, extra={sorted(packaged - expected)}"
+        )
+    for member in sorted(packaged):
+        if archive.read(member) != (skills_root / member.removeprefix("skills/")).read_bytes():
+            fail(f"packaged {member} differs from the repository's copy")
 
 
 def verify_m365_package(args):
@@ -458,17 +597,35 @@ def verify_m365_package(args):
             members = {info.filename: info for info in archive.infolist()}
             manifest = read_member_json(archive, "manifest.json")
             check_microsoft_skills(archive, manifest.get("agentSkills", []))
+            if not args.cowork:
+                agent = read_member_json(archive, "declarativeAgent.json")
+                plugin = read_member_json(archive, "ai-plugin.json")
+                check_microsoft_skills(
+                    archive, agent.get("agent_skills", []), declarative_agent=True
+                )
+                check_canonical_skills(archive)
     except (OSError, zipfile.BadZipFile) as error:
         fail(f"cannot read package {args.archive}: {error}")
 
-    if not args.cowork:
-        check_m365_manifest(
-            {key: value for key, value in manifest.items() if key != "agentSkills"},
-            "packaged manifest.json",
-        )
-    for icon in (manifest.get("icons") or {}).values():
+    icons = set((manifest.get("icons") or {}).values())
+    for icon in icons:
         if icon not in members:
             fail(f"icon {icon!r} named in manifest.json is missing from the package")
+    if not args.cowork:
+        check_m365_app(
+            {key: value for key, value in manifest.items() if key != "agentSkills"},
+            agent,
+            plugin,
+            "packaged manifest.json",
+        )
+        allowed = {"manifest.json", *M365_AGENT_FILES, *icons}
+        extra = sorted(
+            name
+            for name, info in members.items()
+            if not info.is_dir() and not name.startswith("skills/") and name not in allowed
+        )
+        if extra:
+            fail(f"unexpected files in the package: {extra}")
 
 
 def check_microsoft_skills(archive, entries, *, declarative_agent=False):
@@ -549,243 +706,6 @@ def check_microsoft_skills(archive, entries, *, declarative_agent=False):
                 fail(f"{info.filename} uses a Windows reserved name")
 
 
-def substitute_m365_agent(value, replacements):
-    if isinstance(value, dict):
-        return {
-            key: substitute_m365_agent(item, replacements)
-            for key, item in value.items()
-        }
-    if isinstance(value, list):
-        return [substitute_m365_agent(item, replacements) for item in value]
-    if isinstance(value, str):
-        for placeholder, replacement in replacements.items():
-            value = value.replace(placeholder, replacement)
-    return value
-
-
-def check_m365_agent_manifests(manifest, agent, plugin, label):
-    """Validate the package wiring and the security-sensitive MCP settings."""
-    if manifest.get("$schema") != M365_AGENT_APP_SCHEMA:
-        fail(f"{label}: manifest.json must use the numbered v1.30 schema")
-    if manifest.get("manifestVersion") != "1.30":
-        fail(f"{label}: manifest.json manifestVersion must be 1.30")
-    if not re.fullmatch(
-        r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}",
-        manifest.get("id", ""),
-    ):
-        fail(f"{label}: manifest.json id must be a provisioned GUID")
-    if not re.fullmatch(r"\d+\.\d+\.\d+", manifest.get("version", "")):
-        fail(f"{label}: manifest.json version must be semantic X.Y.Z")
-    if manifest["version"].split(".")[0] == "0":
-        fail(
-            f"{label}: manifest.json version must be 1.0.0 or higher; Microsoft's "
-            "package validation rejects a version that starts with 0"
-        )
-    if "agentConnectors" in manifest:
-        fail(f"{label}: the declarative-agent package must not declare agentConnectors")
-    refs = ((manifest.get("copilotAgents") or {}).get("declarativeAgents") or [])
-    if refs != [{"id": "getwhysBuyerIntelligence", "file": "declarativeAgent.json"}]:
-        fail(f"{label}: manifest.json must reference declarativeAgent.json exactly once")
-
-    if agent.get("$schema") != M365_AGENT_DA_SCHEMA or agent.get("version") != "v1.9":
-        fail(f"{label}: declarativeAgent.json must use schema v1.9")
-    if agent.get("actions") != [{"id": "getwhysMcpAction", "file": "ai-plugin.json"}]:
-        fail(f"{label}: declarativeAgent.json must reference ai-plugin.json exactly once")
-    if any(
-        str(skill.get("folder", "")).startswith("./")
-        for skill in agent.get("agent_skills") or []
-        if isinstance(skill, dict)
-    ):
-        fail(
-            f"{label}: declarativeAgent.json skill folders must not start with './'; "
-            "Microsoft's package validation can't resolve SKILL.md through it"
-        )
-    if agent.get("agent_skills") != [{"folder": M365_AGENT_SKILL_FOLDER}]:
-        fail(
-            f"{label}: declarativeAgent.json must reference the bundled "
-            f"{M365_AGENT_SKILL_NAME} skill exactly once, as "
-            f"{{\"folder\": \"{M365_AGENT_SKILL_FOLDER}\"}}"
-        )
-    if not agent.get("instructions"):
-        fail(f"{label}: declarativeAgent.json has no instructions")
-    starters = agent.get("conversation_starters") or []
-    check_m365_store_manifest(
-        manifest,
-        f"{label} manifest.json",
-        m365_manifest_texts(manifest)
-        + [agent.get("description", "")]
-        + [starter.get(key, "") for starter in starters for key in ("title", "text")],
-    )
-
-    if plugin.get("$schema") != M365_AGENT_PLUGIN_SCHEMA:
-        fail(f"{label}: ai-plugin.json must use plugin schema v2.4")
-    if plugin.get("schema_version") != "v2.4":
-        fail(f"{label}: ai-plugin.json schema_version must be v2.4")
-    if plugin.get("functions") != []:
-        fail(f"{label}: ai-plugin.json functions must stay empty for dynamic discovery")
-    runtimes = plugin.get("runtimes") or []
-    if len(runtimes) != 1:
-        fail(f"{label}: ai-plugin.json must declare exactly one runtime")
-    runtime = runtimes[0]
-    if runtime.get("type") != "RemoteMCPServer":
-        fail(f"{label}: ai-plugin.json runtime must be RemoteMCPServer")
-    spec = runtime.get("spec") or {}
-    if spec.get("url") != M365_MCP_URL:
-        fail(f"{label}: ai-plugin.json must use {M365_MCP_URL}")
-    if "mcp_tool_description" in spec:
-        fail(f"{label}: omit mcp_tool_description to keep dynamic tool discovery")
-    if runtime.get("run_for_functions") != ["*"]:
-        fail(f"{label}: RemoteMCPServer must dispatch all discovered tools with ['*']")
-    auth = runtime.get("auth") or {}
-    for value, allowed, where in (
-        (runtime, {"type", "spec", "run_for_functions", "auth"}, "runtime"),
-        (spec, {"url"}, "spec"),
-        (auth, {"type", "reference_id"}, "auth"),
-    ):
-        extra = set(value) - allowed
-        if extra:
-            fail(f"{label}: unexpected {where} keys {sorted(extra)}")
-    if auth.get("type") != "OAuthPluginVault":
-        fail(f"{label}: declarative-agent MCP auth must use OAuthPluginVault")
-    reference_id = auth.get("reference_id", "")
-    if not reference_id or reference_id in m365_marketplace_reference_ids():
-        fail(
-            f"{label}: reference_id must be the agent's own DCR auth-configuration ID "
-            "from dcr/register, never the Marketplace app's connection reference"
-        )
-    if "${{" in reference_id:
-        fail(f"{label}: unresolved DCR auth-configuration placeholder")
-
-    serialized = json.dumps([manifest, agent, plugin])
-    if "${{" in serialized:
-        fail(f"{label}: unresolved ${{{{...}}}} placeholder")
-    serialized = serialized.lower()
-    forbidden = ("client_secret", "access_token", "refresh_token", "authorization_code")
-    found = [name for name in forbidden if name in serialized]
-    if found:
-        fail(f"{label}: manifests contain credential-bearing fields {found}")
-
-
-def render_m365_agent(args):
-    source = Path(args.source)
-    output = Path(args.output)
-    if not source.is_dir():
-        fail(f"Microsoft 365 agent source directory does not exist: {source}")
-    if not args.auth_id.strip():
-        fail("GETWHYS_DCR_AUTH_ID is empty; provision DCR before packaging")
-    args.version = m365_version(args.version)
-
-    replacements = {
-        placeholder: str(getattr(args, name))
-        for placeholder, name in M365_AGENT_PLACEHOLDERS.items()
-    }
-    rendered = {}
-    for filename in ("manifest.json", "declarativeAgent.json", "ai-plugin.json"):
-        rendered[filename] = substitute_m365_agent(
-            read_json(source / filename), replacements
-        )
-
-    check_m365_agent_manifests(
-        rendered["manifest.json"],
-        rendered["declarativeAgent.json"],
-        rendered["ai-plugin.json"],
-        "rendered Microsoft 365 agent",
-    )
-    output.mkdir(parents=True, exist_ok=True)
-    for filename, value in rendered.items():
-        write_json(output / filename, value)
-    print(args.version)
-
-
-M365_AGENT_PROD_ENV_KEYS = {
-    "TEAMSFX_ENV", "APP_NAME_SUFFIX", "APP_VERSION", "AGENT_SCOPE",
-    "TEAMS_APP_ID", "TEAMS_APP_TENANT_ID", "GETWHYS_DCR_AUTH_ID",
-    "M365_TITLE_ID", "M365_APP_ID", "SHARE_LINK",
-    "M365_PUBLISHED_TITLE_ID", "M365_PUBLISHED_APP_ID",
-}
-
-
-def check_m365_agent_env(args):
-    """The committed production env file holds only public Microsoft IDs."""
-    label = args.path
-    values = {}
-    for number, line in enumerate(Path(args.path).read_text().splitlines(), 1):
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        key, sep, value = line.partition("=")
-        if not sep:
-            fail(f"{label}:{number}: expected KEY=value")
-        if key not in M365_AGENT_PROD_ENV_KEYS:
-            fail(
-                f"{label}:{number}: unexpected key {key!r}; this committed file holds "
-                "only public Microsoft IDs, and secrets belong in env/.env.prod.user"
-            )
-        values[key] = value
-    if values.get("TEAMSFX_ENV") != "prod" or values.get("APP_NAME_SUFFIX"):
-        fail(f"{label}: must set TEAMSFX_ENV=prod and an empty APP_NAME_SUFFIX")
-    app_id = values.get("TEAMS_APP_ID", "")
-    auth_id = values.get("GETWHYS_DCR_AUTH_ID", "")
-    if bool(app_id) != bool(auth_id):
-        fail(f"{label}: set TEAMS_APP_ID and GETWHYS_DCR_AUTH_ID together")
-    if app_id and not re.fullmatch(
-        r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", app_id
-    ):
-        fail(f"{label}: TEAMS_APP_ID must be a GUID")
-    if auth_id in m365_marketplace_reference_ids():
-        fail(f"{label}: the agent cannot reuse the Marketplace app's connection reference")
-
-
-def verify_m365_agent_package(args):
-    repository_root = Path(__file__).resolve().parent.parent
-    skill_source = repository_root / "skills" / M365_AGENT_SKILL_NAME
-    if not skill_source.is_dir():
-        fail(f"canonical Microsoft 365 agent skill is missing: {skill_source}")
-    skill_files = sorted(path for path in skill_source.rglob("*") if path.is_file())
-    expected_skill_members = {
-        f"{M365_AGENT_SKILL_FOLDER}/{path.relative_to(skill_source).as_posix()}"
-        for path in skill_files
-    }
-    expected_members = M365_AGENT_ROOT_FILES | expected_skill_members
-
-    try:
-        with zipfile.ZipFile(args.archive) as archive:
-            members = {
-                info.filename
-                for info in archive.infolist()
-                if not info.is_dir()
-            }
-            if members != expected_members:
-                missing = sorted(expected_members - members)
-                extra = sorted(members - expected_members)
-                fail(
-                    f"Microsoft 365 agent package has wrong files; "
-                    f"missing={missing}, extra={extra}"
-                )
-            for source_path in skill_files:
-                member = (
-                    f"{M365_AGENT_SKILL_FOLDER}/"
-                    f"{source_path.relative_to(skill_source).as_posix()}"
-                )
-                if archive.read(member) != source_path.read_bytes():
-                    fail(f"packaged {member} differs from the canonical skill source")
-            manifest = read_member_json(archive, "manifest.json")
-            agent = read_member_json(archive, "declarativeAgent.json")
-            check_microsoft_skills(
-                archive, agent.get("agent_skills", []), declarative_agent=True
-            )
-            plugin = read_member_json(archive, "ai-plugin.json")
-            for icon in ("Color.png", "Outline.png"):
-                data = archive.read(icon)
-                if not data.startswith(PNG_SIGNATURE):
-                    fail(f"packaged {icon} is not a PNG")
-    except (OSError, zipfile.BadZipFile) as error:
-        fail(f"cannot read Microsoft 365 agent package {args.archive}: {error}")
-
-    check_m365_agent_manifests(
-        manifest, agent, plugin, "packaged Microsoft 365 agent"
-    )
-
-
 def verify_m365_listing(args):
     """Check the Partner Center listing in packaging/m365/listing/ (see its README)."""
     root = Path(args.listing)
@@ -817,6 +737,10 @@ def verify_m365_listing(args):
                 f"Partner Center takes {M365_DESCRIPTION_MAX}"
             )
         description_text = html.unescape(re.sub(r"<[^>]+>", " ", description))
+        problems += m365_link_problems(
+            description_path.name,
+            [(text, url) for url, text in HTML_LINK.findall(description)],
+        )
 
     # Partner Center needs at least one screenshot, but this folder may hold
     # none: the live ones stay in Partner Center until replacements made for
@@ -872,6 +796,7 @@ def verify_m365_listing(args):
         problems.append("supportUrl must be an https URL; Partner Center doesn't take an email address")
 
     problems += m365_name_problems("listing", [summary, description_text, *captions])
+    problems += m365_name_problems(str(listing.get("description")), [description_text])
 
     if problems:
         fail("the Microsoft 365 listing breaks Partner Center rules:\n  " + "\n  ".join(problems))
@@ -928,23 +853,6 @@ def parse_args():
     cowork_package = commands.add_parser("verify-cowork-package")
     cowork_package.add_argument("archive")
     cowork_package.set_defaults(run=verify_m365_package, cowork=True)
-
-    m365_agent_render = commands.add_parser("render-m365-agent")
-    m365_agent_render.add_argument("source")
-    m365_agent_render.add_argument("output")
-    m365_agent_render.add_argument("app_id")
-    m365_agent_render.add_argument("auth_id")
-    m365_agent_render.add_argument("version")
-    m365_agent_render.add_argument("app_name_suffix")
-    m365_agent_render.set_defaults(run=render_m365_agent)
-
-    m365_agent_env = commands.add_parser("check-m365-agent-env")
-    m365_agent_env.add_argument("path")
-    m365_agent_env.set_defaults(run=check_m365_agent_env)
-
-    m365_agent_package = commands.add_parser("verify-m365-agent-package")
-    m365_agent_package.add_argument("archive")
-    m365_agent_package.set_defaults(run=verify_m365_agent_package)
 
     m365_listing = commands.add_parser("verify-m365-listing")
     m365_listing.add_argument("listing")
