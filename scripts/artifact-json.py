@@ -38,13 +38,16 @@ PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 M365_MCP_URL = "https://api.getwhys.io/mcp/org"
 M365_SERVER_KEYS = {"mcpServerUrl", "authorization", "mcpToolDescription"}
 M365_AUTH_KEYS = {"type", "referenceId"}
+# The app's MCP connector signs in through GetWhys's Power Platform connector,
+# "GetWhys MCP", the one Copilot Studio uses. ConnectionVault (manifest 1.31
+# and later) refers to it by its ID.
+M365_CONNECTOR_AUTHORIZATION = {"type": "ConnectionVault", "referenceId": "shared_getwhysmcp"}
 
 # Store rules for the Microsoft 365 app we submit to Partner Center
 # (check_m365_store_manifest).
 #
-# Certification refuses a devPreview manifest once the connector uses
-# DynamicClientRegistration, and refuses developer.contactInfo (policy
-# 1140.4.1.1). The manifest must name a public
+# Certification refuses a devPreview manifest for this app, and
+# developer.contactInfo (policy 1140.4.1.1). The manifest must name a public
 # schema, which the build then validates it against. Microsoft serves the same
 # schema with and without /en-us/ in the path.
 M365_PUBLIC_SCHEMA = re.compile(
@@ -380,7 +383,7 @@ def check_m365_store_manifest(manifest, label, texts):
     schema = M365_PUBLIC_SCHEMA.fullmatch(manifest.get("$schema", ""))
     if not schema or manifest.get("manifestVersion") != schema.group(1):
         fail(
-            f"{label} must use a public manifest schema (e.g. v1.30), with $schema and "
+            f"{label} must use a public manifest schema (e.g. v1.31), with $schema and "
             f"manifestVersion naming the same version; Microsoft certification "
             f"rejects devPreview for this app"
         )
@@ -428,6 +431,11 @@ def check_m365_connectors(manifest, label):
             fail(
                 f"{label}: authorization may hold only type and referenceId, "
                 f"found {sorted(extra)}; credentials never go in this repo"
+            )
+        if authorization != M365_CONNECTOR_AUTHORIZATION:
+            fail(
+                f"{label}: connector {connector.get('id')!r} must sign in through "
+                f"GetWhys's Power Platform connector: {M365_CONNECTOR_AUTHORIZATION}"
             )
         if authorization.get("referenceId"):
             references.add(authorization["referenceId"])

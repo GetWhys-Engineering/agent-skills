@@ -1,6 +1,6 @@
 {
-  "$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.30/MicrosoftTeams.schema.json",
-  "manifestVersion": "1.30",
+  "$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.31/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.31",
   "version": "1.0.3",
   "id": "87b884ad-6fa6-44b7-ab76-d3af04ac30b3",
   "developer": {
@@ -26,8 +26,8 @@
         "remoteMcpServer": {
           "mcpServerUrl": "https://api.getwhys.io/mcp/org",
           "authorization": {
-            "type": "DynamicClientRegistration",
-            "referenceId": "MDM0Nzk0OWYtNmI1OC00NDQ2LTkwM2QtMDI2YmMwMzIxNmJhIyNhZWFkYWEzOC0xMmNiLTQ3ZTItOTc0MC1lNGUzMGUwNWZmZjI="
+            "type": "ConnectionVault",
+            "referenceId": "shared_getwhysmcp"
           }
         }
       }
