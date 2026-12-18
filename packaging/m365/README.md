@@ -9,9 +9,9 @@ The store listing's text and screenshots are in [`listing/`](listing/README.md).
 ## What's in the package
 
 ```text
-manifest.json (app manifest 1.30, id 87b884ad-6fa6-44b7-ab76-d3af04ac30b3)
+manifest.json (app manifest 1.31, id 87b884ad-6fa6-44b7-ab76-d3af04ac30b3)
 ├── agentConnectors → the GetWhys connector
-│   └── remoteMcpServer https://api.getwhys.io/mcp/org (DynamicClientRegistration)
+│   └── remoteMcpServer https://api.getwhys.io/mcp/org (ConnectionVault)
 ├── copilotAgents.declarativeAgents → declarativeAgent.json (v1.9): the GetWhys agent
 │   ├── actions → ai-plugin.json (v2.4): RemoteMCPServer, same endpoint (OAuthPluginVault)
 │   └── agent_skills → skills/validate-gtm-output
@@ -31,12 +31,15 @@ if they differ.
 ## Two sign-ins
 
 The connector and the agent each sign users in to GetWhys separately, through
-their own sign-in configuration in Microsoft's token store. The manifests hold
-only the configurations' IDs, never a client ID, secret or token.
+sign-ins that Microsoft stores. The manifests hold only their IDs, never a
+client ID, secret or token.
 
-- **Connector:** `manifest.json` `agentConnectors[].…authorization.referenceId`,
-  type `DynamicClientRegistration`. Users connect it on Copilot's Plugins page
-  (or Settings → Sources).
+- **Connector:** `manifest.json` `agentConnectors[].…authorization`, type
+  `ConnectionVault` with `referenceId` `shared_getwhysmcp`. That's the ID of
+  GetWhys's Power Platform connector, "GetWhys MCP", which Copilot Studio uses
+  too. The connector registers its own OAuth client with GetWhys. Users connect
+  it on Copilot's Plugins page (or Settings → Sources). The build fails if the
+  connector names any other sign-in.
 - **Agent:** `ai-plugin.json` `runtimes[].auth.reference_id`, type
   `OAuthPluginVault`. It's the configuration Agents Toolkit's `dcr/register` made
   for the former agent app on 2026-11-20, with `applicableToApps: AnyApp` and
@@ -60,7 +63,7 @@ help links), the connector's and the agent's settings, Microsoft's JSON schemas,
 and the package's skill rules.
 
 Microsoft's own package validation needs a Microsoft 365 sign-in (Agents Toolkit
-CLI, `atk auth login m365`). It passed 59 rules for 1.7.4 on 2026-12-10:
+CLI, `atk auth login m365`). It passed 60 rules for 1.7.5 on 2026-12-18:
 
 ```bash
 atk validate --package-file dist/getwhys-m365.zip -i false
