@@ -38,9 +38,9 @@ PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 M365_MCP_URL = "https://api.getwhys.io/mcp/org"
 M365_SERVER_KEYS = {"mcpServerUrl", "authorization", "mcpToolDescription"}
 M365_AUTH_KEYS = {"type", "referenceId"}
-# The connector signs in through GetWhys's Power Platform connector, "GetWhys
-# MCP", which Copilot Studio also uses. ConnectionVault (manifest 1.31 and
-# later) names that connector's connection by the connector's ID.
+# The app's MCP connector signs in through GetWhys's Power Platform connector,
+# "GetWhys MCP", the one Copilot Studio uses. ConnectionVault (manifest 1.31
+# and later) refers to it by its ID.
 M365_CONNECTOR_AUTHORIZATION = {"type": "ConnectionVault", "referenceId": "shared_getwhysmcp"}
 
 # Store rules for the Microsoft 365 app we submit to Partner Center

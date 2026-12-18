@@ -35,11 +35,12 @@ sign-ins that Microsoft stores. The manifests hold only their IDs, never a
 client ID, secret or token.
 
 - **Connector:** `manifest.json` `agentConnectors[].…authorization`, type
-  `ConnectionVault` with `referenceId` `shared_getwhysmcp`. That's the ID of
-  GetWhys's Power Platform connector, "GetWhys MCP", which Copilot Studio uses
-  too. The connector registers its own OAuth client with GetWhys. Users connect
-  it on Copilot's Plugins page (or Settings → Sources). The build fails if the
-  connector names any other sign-in.
+  `ConnectionVault` with `referenceId` `shared_getwhysmcp`, the ID of GetWhys's
+  Power Platform connector, "GetWhys MCP". Copilot Studio signs in through the
+  same Power Platform connector, which registers its own OAuth client with
+  GetWhys. Users connect the app's connector on Copilot's Plugins page (or
+  Settings → Sources). The build fails if the app's connector names any other
+  sign-in.
 - **Agent:** `ai-plugin.json` `runtimes[].auth.reference_id`, type
   `OAuthPluginVault`. It's the configuration Agents Toolkit's `dcr/register` made
   for the former agent app on 2026-11-20, with `applicableToApps: AnyApp` and

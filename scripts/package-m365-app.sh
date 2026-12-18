@@ -24,9 +24,9 @@
 # credentials appear.
 #
 # Checks, each of which fails the build:
-#   - the MCP connections carry no credentials, the connector signs in through
-#     GetWhys's Power Platform connector, and the agent's sign-in is not the
-#     connector's (artifact-json.py)
+#   - the MCP connections carry no credentials, the app's connector signs in
+#     through GetWhys's Power Platform connector, and the agent's sign-in is
+#     not the connector's (artifact-json.py)
 #   - the manifest names a public schema, not devPreview, and has no
 #     developer.contactInfo; certification rejects both (artifact-json.py)
 #   - the manifest's developer.name is the Partner Center publisher name, its
